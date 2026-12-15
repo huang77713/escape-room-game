@@ -1,11 +1,27 @@
+import {equipment} from './hand.js'
 import {optics} from './optics.js'
 import * as T from 'three'
 const $=id=>document.getElementById(id), scene=new T.Scene(),cam=new T.PerspectiveCamera(69,1,.035,90),r=new T.WebGLRenderer({antialias:true})
 document.body.append(r.domElement)
 const draw=optics(r,scene,cam)
+const defaults={fov:76,sense:70,pace:80},prefs={...defaults}
+function change(id,val){
+ const input=$(id)
+ input.value=val;prefs[id]=+input.value
+ $(id+'Out').textContent=input.value+(id==='fov'?'°':'%')
+ cam.fov=prefs.fov;cam.updateProjectionMatrix()
+ try{localStorage.setItem('abyss.'+id,input.value)}catch{}
+}
+for(const id in defaults){
+ let val
+ try{val=localStorage.getItem('abyss.'+id)}catch{}
+ change(id,val??defaults[id])
+ $(id).oninput=e=>change(id,e.target.value)
+}
+$('resetView').onclick=()=>{for(const id in defaults)change(id,defaults[id])}
 onresize=()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();r.setPixelRatio(Math.min(devicePixelRatio,1.5,Math.sqrt(3200000/(innerWidth*innerHeight))));r.setSize(innerWidth,innerHeight)}
 onresize()
-cam.position.set(0,1.62,3.4);cam.rotation.order='YXZ';cam.rotation.x=-.083;scene.add(cam)
+cam.position.set(0,1.62,4.18);cam.rotation.order='YXZ';cam.rotation.x=-.083;scene.add(cam)
 scene.background=new T.Color(0x06405b);scene.fog=new T.FogExp2(0x075676,.071)
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js'
@@ -105,7 +121,8 @@ scene.add(new T.HemisphereLight(0x9bdafa,0x374964,.29))
 lamp(0,2.36,-4.28,0x24cfff,14);lamp(-3.51,1.77,-2.99,0xff732b,4.6)
 lamp(3.55,2.43,-2.89,0x70dfff,4.4);lamp(2.45,2.63,2.74,0x6edaff,6)
 const power=lamp(1,3.2,1,0xb5efff,0),torch=new T.SpotLight(0xfff7e0,0,12,.46,.65)
-cam.add(torch,torch.target);torch.target.position.z=-1
+const showGear=equipment(r,scene.environment)
+cam.add(torch,torch.target);torch.position.set(.124,-.085,-.03);torch.target.position.z=-3.4
 // Wet painted floor, recessed fasteners and service grooves
 const deckMap=texture(512,512,(c,w,h)=>{
  c.fillStyle='#46545f';c.fillRect(0,0,w,h)
@@ -436,7 +453,7 @@ function exchange(){
  second=true;hintLevel=0;notice='';keys={};drag=''
  scene.remove(...scene.children.filter(m=>m!==cam))
  walls.length=occluders.length=0
- cam.position.set(0,1.62,4.02);cam.rotation.set(-.065,0,0,'YXZ')
+ cam.position.set(0,1.62,4.93);cam.rotation.set(-.065,0,0,'YXZ')
  scene.add(new T.HemisphereLight(0x91c5cf,0x362f31,.32))
  scene.fog=new T.FogExp2(0x142233,.052)
  lamp(0,2.82,-1.54,0x96f1ff,17);lamp(-2.12,1.97,1.5,0xff6523,8)
@@ -590,16 +607,16 @@ function hint(){
 onkeydown=e=>{
  if(!active){if(e.code==='Escape'&&$('menu').hidden)play();return}
  keys[e.code]=true
- if(e.code==='KeyF'&&!e.repeat)torch.intensity=torch.intensity?0:19
+ if(e.code==='KeyF'&&!e.repeat)torch.intensity=torch.intensity?0:7.5
  if(e.code==='KeyH'&&!e.repeat)hint()
  if(e.code==='KeyG'&&!e.repeat){high=!high;tell(high?'环境遮蔽和体积光已开启':'性能模式已开启')}
  if(e.code==='Escape'&&!document.pointerLockElement)stop('menu')
 }
 onkeyup=e=>keys[e.code]=false
 function aim(){
- ray.far=2.65;ray.setFromCamera(center,cam)
+ ray.far=3.15;ray.setFromCamera(center,cam)
  let hit=ray.intersectObjects(scene.children,true).find(h=>h.object.isMesh)
- if(!hit||hit.distance>2.65)return
+ if(!hit||hit.distance>3.15)return
  ray.far=hit.distance-.001
  if(ray.intersectObjects(occluders,false).length)return
  let m=hit.object
@@ -634,7 +651,7 @@ onmousemove=e=>{
  if(old!==opened&&(!opened||opened===.84))sound()
  drawer.position.z=-3.23+opened;key.shadow.needsUpdate=true
  }else if(document.pointerLockElement||e.buttons===2){
- cam.rotation.y-=e.movementX*.002;cam.rotation.x=T.MathUtils.clamp(cam.rotation.x-e.movementY*.002,-1.48,1.48)
+ cam.rotation.y-=e.movementX*.00002*prefs.sense;cam.rotation.x=T.MathUtils.clamp(cam.rotation.x-e.movementY*.00002*prefs.sense,-1.48,1.48)
  }
 }
 $('band').ondblclick=()=>{angle=Math.round(angle/180)*180+180;$('band').style.transform='rotateY('+angle+'deg)'}
@@ -657,7 +674,7 @@ function frame(t){
  ocean.material.uniforms.time.value=t*.001
  if(on)power.intensity=Math.min(17,power.intensity+dt*27)
  if(active){
- const p=cam.position,a=cam.rotation.y,x=(+!!keys.KeyD)-(+!!keys.KeyA),z=(+!!keys.KeyS)-(+!!keys.KeyW),speed=dt*2.6/Math.max(1,Math.hypot(x,z))
+ const p=cam.position,a=cam.rotation.y,x=(+!!keys.KeyD)-(+!!keys.KeyA),z=(+!!keys.KeyS)-(+!!keys.KeyW),speed=dt*2.6*prefs.pace/100/Math.max(1,Math.hypot(x,z))
  if(second)wheels.forEach((w,i)=>w.rotation.z+=(spins[i]-w.rotation.z)*Math.min(1,dt*10))
  function ok(X,Z){
  if(second)return Math.abs(X)<2.22&&Math.abs(Z)<6.02&&!(Math.abs(X)>1.93&&Math.abs(Z-1.09)<1.32)&&!(Math.abs(X)<1.75&&Z>-2.5&&Z<-.6)
@@ -665,11 +682,11 @@ function frame(t){
  let X=p.x+(Math.cos(a)*x+Math.sin(a)*z)*speed,Z=p.z+(Math.cos(a)*z-Math.sin(a)*x)*speed
  if(ok(X,p.z))p.x=X;if(ok(p.x,Z))p.z=Z
  if(drag==='drawer')p.z=Math.max(p.z,-2.88+opened)
- p.y=1.62+(x||z?.022*Math.sin(t*.012):0)
+ p.y=1.62
  if(unlocked&&!second&&p.x>3.48&&p.z< -3.04)exchange()
  scene.updateMatrixWorld()
  $('tip').textContent=t<until?notice:aim()?.[1]||'';$('goal').textContent=objective()
  }
- draw(t,second,high);requestAnimationFrame(frame)
+ draw(t,second,high);if(active)showGear(torch.intensity>0,cam.aspect);requestAnimationFrame(frame)
 }
 requestAnimationFrame(frame)
