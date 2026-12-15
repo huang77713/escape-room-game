@@ -1,0 +1,3 @@
+set -eu
+./node_modules/.bin/esbuild main.js --bundle --minify --outfile=bundle.js && cat ui bundle.js > index.html && echo '</script>' >> index.html
+echo '<!--' >>index.html; cat THREE-LICENSE.txt >>index.html; echo '-->' >>index.html; rm -f bundle.js
