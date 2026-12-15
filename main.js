@@ -1,6 +1,8 @@
+import {optics} from './optics.js'
 import * as T from 'three'
 const $=id=>document.getElementById(id), scene=new T.Scene(),cam=new T.PerspectiveCamera(69,1,.035,90),r=new T.WebGLRenderer({antialias:true})
 document.body.append(r.domElement)
+const draw=optics(r,scene,cam)
 onresize=()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();r.setPixelRatio(Math.min(devicePixelRatio,1.5,Math.sqrt(3200000/(innerWidth*innerHeight))));r.setSize(innerWidth,innerHeight)}
 onresize()
 cam.position.set(0,1.62,3.4);cam.rotation.order='YXZ';cam.rotation.x=-.083;scene.add(cam)
@@ -16,15 +18,34 @@ function texture(w,h,draw){
  let canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;draw(canvas.getContext('2d'),w,h)
  let t=new T.CanvasTexture(canvas);t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;return t
 }
-const grain=texture(512,512,c=>{
- c.fillStyle='#808080';c.fillRect(0,0,512,512)
- for(let i=0;i<36000;i++){c.fillStyle=rand()<.5?'#ffffff15':'#00000018';c.fillRect(rand()*512,rand()*512,rand()*9,1)}
+const grain=texture(1024,1024,c=>{
+ c.fillStyle='#808080';c.fillRect(0,0,1024,1024)
+ c.scale(2,2)
+ for(let i=0;i<68000;i++){c.fillStyle=rand()<.5?'#ffffff15':'#00000018';c.fillRect(rand()*512,rand()*512,rand()*9,1)}
 })
 grain.colorSpace=T.NoColorSpace
+const finishMap=texture(1024,1024,c=>{
+ c.fillStyle='#eeeeee';c.fillRect(0,0,1024,1024)
+ for(let i=0;i<19000;i++){
+ c.fillStyle=rand()<.5?'#1623320c':'#ffffff35'
+ c.fillRect(rand()*1024,rand()*1024,rand()*97,.35+rand())
+ }
+ for(let j=0;j<4;j++){
+ c.save();c.translate(512,512);c.rotate(j*Math.PI/2);c.translate(-512,-512)
+ let g=c.createLinearGradient(0,0,0,42);g.addColorStop(0,'#1316207a');g.addColorStop(1,'#35373900');c.fillStyle=g;c.fillRect(0,0,1024,44)
+ for(let i=0;i<160;i++){c.fillStyle=i%2?'#10141436':'#ffffff60';c.fillRect(rand()*1024,rand()*8,rand()*12,rand()*3)}
+ c.restore()
+ }
+})
+const weave=texture(256,256,c=>{
+ c.fillStyle='#ccc';c.fillRect(0,0,256,256)
+ for(let i=0;i<256;i+=4){c.fillStyle='#73849277';c.fillRect(i,0,1,256);c.fillRect(0,i,256,1)}
+})
+weave.wrapS=weave.wrapT=T.RepeatWrapping;weave.repeat.set(6,7)
 const materials=new Map(),geos=new Map()
 function mat(c){
  if(c.isMaterial)return c
- if(!materials.has(c))materials.set(c,typeof c==='string'?new T.MeshBasicMaterial({color:c}):new T.MeshStandardMaterial({color:c,roughness:c===alloy?.25:c===white?.35:.49,metalness:c===alloy?.84:c===white?.21:.48,bumpMap:grain,bumpScale:.0013}))
+ if(!materials.has(c))materials.set(c,typeof c==='string'?new T.MeshBasicMaterial({color:c}):new T.MeshStandardMaterial({color:c,map:finishMap,roughness:c===alloy?.25:c===white?.35:.49,metalness:c===alloy?.84:c===white?.21:.48,bumpMap:grain,bumpScale:.0013}))
  return materials.get(c)
 }
 function mesh(g,c,x,y,z,parent=scene){
@@ -216,13 +237,13 @@ box(-2.35,.745,.25,1.53,.11,3.05,dark)
 const fabric=new T.MeshStandardMaterial({color:0x587683,roughness:.89,bumpMap:grain,bumpScale:.004})
 box(-2.35,.9,.25,1.43,.26,3.04,fabric,scene,.123)
 box(-2.35,1.12,-.843,1.13,.28,.68,white,scene,.14).rotation.x=.19
-const blanket=new T.PlaneGeometry(1.72,1.75,66,64),pos=blanket.attributes.position
+const blanket=new T.PlaneGeometry(1.72,1.75,144,144),pos=blanket.attributes.position
 for(let i=0;i<pos.count;i++){
  let u=pos.getX(i),v=pos.getY(i),k=Math.max(0,Math.abs(u)-.63)
  pos.setXYZ(i,u-Math.sign(u)*k*k*2.1,.026*Math.sin(u*15+v*4)+.015*Math.sin(u*27-v*6)+.008*Math.cos(v*22-u*5)-k*k*5.3,v+.027*Math.cos(12*u))
 }
 blanket.computeVertexNormals()
-mesh(blanket,new T.MeshStandardMaterial({color:0x1f7277,side:T.DoubleSide,roughness:.84,bumpMap:grain,bumpScale:.006}),-2.35,1.091,.86)
+mesh(blanket,new T.MeshStandardMaterial({color:0x29767d,map:weave,side:T.DoubleSide,roughness:.84,bumpMap:grain,bumpScale:.006}),-2.35,1.091,.86)
 for(let x of [-3.14,-1.56]){
  for(let z of [-.42,1.11]){
  hose([[x,.63,z-.55],[x,1.11,z-.55],[x,1.23,z-.46],[x,1.23,z+.46],[x,1.11,z+.55],[x,.63,z+.55]],.032,alloy)
@@ -240,6 +261,8 @@ pipe([-3.54,2.5,-.77],[-3.08,2.5,-.77],.018,alloy)
 box(-3.43,2.19,-.77,.19,.46,.1,white)
 box(-3.43,2.24,-.71,.15,.115,.015,orange)
 hose([[-3.43,2,-.77],[-3.42,1.56,-.74],[-3.36,.86,-.48],[-3.08,1.05,-.4]],.009,white)
+const pulse=65+Math.floor(Math.random()*20),resp=13+Math.floor(Math.random()*7),pass=String(resp)+pulse
+let bedside
 function monitor(x,y,z){
  box(x,y,z,.936,.638,.16,white,scene,.078)
  box(x,y,z+.08,.895,.597,.06,black)
@@ -247,12 +270,12 @@ function monitor(x,y,z){
  c.fillStyle='#031118';c.fillRect(0,0,768,480)
  for(let j=0;j<3;j++){
  c.fillStyle=c.strokeStyle=['#52ffbd','#7cddff','#ffae52'][j]
- c.font='bold 78px monospace';c.fillText(['72','98','16'][j],594,114+j*152)
+ c.font='bold 78px monospace';c.fillText([pulse,'98',resp][j],594,114+j*152)
  c.font='22px monospace';c.fillText(['ECG    II','SpO2','RESP'][j],16,36+j*152)
  c.lineWidth=4;c.beginPath()
  for(let i=0;i<548;i++){let f=i%146;c.lineTo(i+14,97+j*152+(j===0?(f>56&&f<84?Math.sin((f-56)*.29)*45:3*Math.sin(f*.15)):26*Math.sin(i*(j===1?.043:.023))))}c.stroke()
  }})
- mesh(new T.PlaneGeometry(.84,.536),new T.MeshBasicMaterial({map}),x,y,z+.112)
+ bedside=mesh(new T.PlaneGeometry(.84,.536),new T.MeshBasicMaterial({map}),x,y,z+.112)
  glow(x,y,z+.142,1.36,.8,cyan,.094)
 }
 monitor(-1.59,1.78,-1.51)
@@ -323,6 +346,39 @@ for(let i=0;i<2;i++){
  }
 }
 walls.push([4.3,1.61,.61,1.18])
+// Layered instrument chassis, knurled calibration dials and braided leads.
+for(let i=0;i<3;i++){
+ const x=-1.91+i*.12
+ pipe([x,1.449,-1.48],[x,1.449,-1.39],.039,black)
+ pipe([x,1.449,-1.39],[x,1.449,-1.375],.026,[cyan,gold,'#70eda9'][i])
+ hose([[x,1.448,-1.388],[x+.028,1.37,-1.32],[x+.063,1.06-i*.13,-1.43],[-1.49,.83-i*.08,-1.36],[-1.62,1.05,-1.19+i*.055]],.0095,[steel,dark,alloy][i])
+}
+for(let s of [-1,1]){
+ for(let i=0;i<3;i++){
+ let x=s*(.94+.103*i)
+ pipe([x,1.13,-3.39],[x,1.213,-3.39],.043,dark)
+ for(let j=0;j<12;j++){
+ let a=j*Math.PI/6
+ pipe([x+.042*Math.cos(a),1.152,-3.39+.042*Math.sin(a)],[x+.042*Math.cos(a),1.203,-3.39+.042*Math.sin(a)],.004,alloy)
+ }
+ box(x,1.215,-3.369,.009,.005,.031,cyan)
+ }
+ for(let k=0;k<6;k++){
+ let y=.42+.41*k
+ pipe([4.09+s*.68,y,-3.46],[4.09+s*.68,y,-3.436],.029,dark)
+ }
+}
+for(let i=0;i<2;i++){
+ let x=3.97+i*.38
+ pipe([x,1.726,-1.48],[x,1.726,-1.343],.086,alloy)
+ const dial=texture(256,256,c=>{
+ c.fillStyle='#c7dbce';c.fillRect(0,0,256,256);c.translate(128,128)
+ for(let j=-12;j<=12;j++){c.save();c.rotate(j*.189);c.fillStyle=j>8?'#c04324':'#172936';c.fillRect(-2,-108,4,j%3?14:26);c.restore()}
+ c.fillStyle='#152430';c.font='bold 25px monospace';c.fillText('O₂',-15,61);c.rotate(i?-.55:.89);c.fillStyle='#d03e22';c.fillRect(-4,-85,8,105)
+ })
+ mesh(new T.CircleGeometry(.074,48),new T.MeshBasicMaterial({map:dial}),x,1.726,-1.339)
+}
+
 // Batch static meshes while retaining interactive objects for picking.
 for(let s of [-1,1]){
  glow(s*1.38,3.04,-4.32,3.7,1.4,'#32deff',.22)
@@ -346,7 +402,120 @@ for(let [c,list] of groups){
 }
 groups.clear()
 key.shadow.autoUpdate=false;key.shadow.needsUpdate=true
-let active=false,on=false,opened=0,drag='',keys={},audio,angle=0,pin='',end=false,notice='',until=0,seen=false
+// The pressure exchange occupies a separate sealed compartment.
+let second=false,unlocked=false,balanced=false,foundLog=false,foundPlan=false,selected=[],hintLevel=0,high=true
+
+const gauges=[],wheels=[],spins=[0,0,0],controls=new Map(),values=[1,3,2],goal=[4,1,1]
+const routes=['A','B','C'],colors=['#ff9642','#5deaff','#b4ffc9']
+let gateLight,beacon
+function mark(m,id){controls.set(m,id);return m}
+function round(x,y,z,radius,wire,color,parent=scene){
+ return mesh(new T.TorusGeometry(radius,wire,12,56),color,x,y,z,parent)
+}
+function updateDial(i){
+ let face=gauges[i],map=face.material.map,c=map.image.getContext('2d')
+ c.fillStyle='#06141a';c.fillRect(0,0,384,384);c.save();c.translate(192,192)
+ c.fillStyle=balanced?'#7effc7':colors[i];c.textAlign='center';c.font='bold 56px monospace';c.fillText(routes[i],0,-64)
+ c.font='bold 152px monospace';c.fillText(values[i],0,74)
+ for(let j=-14;j<=14;j++){c.save();c.rotate(j*.164);c.fillRect(-2,-172,4,j%7?13:29);c.restore()}
+ c.restore();map.needsUpdate=true
+}
+function advance(i){
+ if(balanced)return tell('三路已同步，旁通阀已锁定')
+ const j=(i+1)%3
+ values[i]=(values[i]+1)%5;values[j]=(values[j]+1)%5
+ spins[i]-=Math.PI*.4
+ balanced=values.every((v,k)=>v===goal[k])
+ gauges.forEach((_,k)=>updateDial(k));sound(142+i*33)
+ if(balanced){gateLight.color.set(0x53ffbf);gateLight.intensity=9;beacon.material=mat('#79ffbb');hintLevel=0;tell('压差归零。出口终端收到一段延迟回声。');sound(520,1.1)}
+ else tell(routes[i]+'、'+routes[j]+' 同步进一格　/　'+values.join('  ·  '))
+}
+function exchange(){
+ if(second)return
+ r.domElement.animate([{opacity:.05},{opacity:1}],{duration:720,easing:'ease-out'})
+ second=true;hintLevel=0;notice='';keys={};drag=''
+ scene.remove(...scene.children.filter(m=>m!==cam))
+ walls.length=occluders.length=0
+ cam.position.set(0,1.62,4.02);cam.rotation.set(-.065,0,0,'YXZ')
+ scene.add(new T.HemisphereLight(0x91c5cf,0x362f31,.32))
+ scene.fog=new T.FogExp2(0x142233,.052)
+ lamp(0,2.82,-1.54,0x96f1ff,17);lamp(-2.12,1.97,1.5,0xff6523,8)
+ gateLight=lamp(0,2.51,-5.42,0xff7137,6);lamp(2.22,1.82,.53,0x3cbcfc,7)
+ box(0,-.13,0,7,.2,15,black);box(0,4,0,7,.18,15,dark)
+ for(let s of [-1,1]){
+ box(3.41*s,2,0,.22,4,15,dark)
+ for(let k=-3;k<=2;k++){
+ let z=k*2.34+1.17
+ for(let j=0;j<2;j++)box(s*(.79+j*1.61),-.04,z,1.59,.08,2.32,deck)
+ box(s*1.46,.008,z,.045,.012,2.14,orange)
+ box(s*3.2,1.96,z,.32,3.81,2.29,steel)
+ box(s*3,1.99,z,.25,2.61,1.96,black)
+ for(let i=0;i<4;i++){
+ let x=2.84*s,y=.96+i*.51
+ pipe([x,y,z-1.16],[x,y,z+1.16],.179,i===1?0x935028:steel)
+ pipe([x,y,z-.81],[x,y,z-.72],.206,alloy)
+ }
+ box(s*2.65,.36,z,.18,.66,2.29,dark)
+ box(s*2.54,.42,z,.025,.036,1.5,s===1?cyan:gold)
+ box(s*2.58,1.46,z-1.1,.31,2.93,.24,dark)
+ box(s*2.18,3.23,z-1.1,1.57,.29,.24,steel).rotation.z=-s*.85
+ box(s*.85,3.78,z-1.1,1.8,.28,.24,dark)
+ box(s*2.39,2.19,z-1.1,.08,.78,.105,s===1?cyan:gold)
+ glow(s*2.29,2.15,z-1.1,.62,1.41,s===1?cyan:gold,.35)
+ }
+ for(let j=0;j<4;j++)pipe([s*(.74+j*.31),3.49,-7],[s*(.74+j*.31),3.49,7],.127,j===2?alloy:dark)
+ }
+ for(let z of [-5,-1.5,2.5,5.4]){
+ box(0,3.65,z,.78,.23,1.39,steel);box(0,3.51,z,.59,.055,1.22,cyan);glow(0,3.38,z,2.24,1.35,cyan,.46)
+ }
+ for(let z of [-7,7])box(0,2,z,7,4,.2,steel)
+ box(0,1.68,-6.81,3.61,3.56,.3,dark)
+ for(let i=0;i<5;i++)round(0,1.68,-6.48,1.51-i*.094,.058,i%2?alloy:black)
+ for(let i=0;i<16;i++){
+ let a=i*Math.PI/8
+ pipe([Math.cos(a)*1.395,1.68+Math.sin(a)*1.395,-6.48],[Math.cos(a)*1.395,1.68+Math.sin(a)*1.395,-6.36],.061,steel)
+ }
+ beacon=round(0,1.68,-6.35,1.04,.024,gold)
+ mark(label(0,1.68,-6.32,1.55,.72,['RELAY   /   02','SIGNAL LOCK'],cyan),'exit')
+ label(0,3.39,-6.6,2.64,.26,['SECTOR   /   03'])
+ // Manifold island, readable from either aisle.
+ wall(0,.73,-1.75,2.88,1.46,.83,dark)
+ contact(0,.015,-1.75,5.8,3.6)
+ for(let i=0;i<3;i++){
+ let x=(i-1)*.928
+ pipe([x,.34,-1.68],[x,2.09,-1.68],.292,steel)
+ mark(pipe([x,1.94,-1.66],[x,1.94,-1.21],.398,black),'v'+i)
+ round(x,1.94,-1.19,.374,.039,alloy)
+ gauges.push(mark(mesh(new T.CircleGeometry(.342,56),new T.MeshBasicMaterial({map:texture(384,384,()=>{})}),x,1.94,-1.17),'v'+i));updateDial(i)
+ mark(box(x,1.94,-1.159,.54,.54,.012,new T.MeshBasicMaterial({colorWrite:false,depthWrite:false})),'v'+i)
+ const wheel=new T.Group();wheel.position.set(x,1.01,-1.03);scene.add(wheel);wheels.push(wheel)
+ pipe([x,1.01,-1.5],[x,1.01,-1.03],.109,alloy)
+ round(0,0,0,.316,.039,[0xed702e,0x1dbce8,0x42b57c][i],wheel)
+ for(let j=0;j<5;j++){let a=j*1.25664;pipe([0,0,0],[.309*Math.cos(a),.309*Math.sin(a),0],.023,alloy,wheel)}
+ pipe([0,0,-.06],[0,0,.07],.089,steel,wheel)
+ box(0,.316,.038,.064,.044,.024,colors[i],wheel)
+ mark(box(x,1.01,-.934,.52,.52,.01,new T.MeshBasicMaterial({colorWrite:false,depthWrite:false})),'v'+i)
+ mark(mesh(new T.CircleGeometry(.37,48),new T.MeshBasicMaterial({colorWrite:false,depthWrite:false}),x,1.01,-.94),'v'+i)
+ label(x,.415,-1.317,.71,.186,[routes[i]+' + '+routes[(i+1)%3]],colors[i])
+ }
+
+ // Physical reset pad below the middle wheel
+ mark(label(0,.192,-1.305,.89,.21,['RESET'],gold),'reset')
+ label(0,2.67,-1.74,2.48,.33,['02   /   TRANSFER'],cyan)
+ for(let s of [-1,1]){
+ pipe([s*1.18,1.33,-1.75],[s*1.18,2.78,-1.75],.042,alloy)
+ let a=-s*Math.PI/2
+ wall(s*2.42,1.62,1.09,.33,1.42,1.94,dark)
+ mark(label(s*2.23,1.62,1.09,1.72,1.05,s<0?['01 / SHIFT LOG','04:17    RX','◀  REPLAY']:['02 / MANIFOLD','A    B    C','4    1    1'],s<0?gold:cyan,a),s<0?'log':'plan')
+ }
+ $('goal').parentElement.firstChild.textContent='ABYSS　 /　 02'
+ document.querySelector('aside small').textContent='ABYSS　 /　 CHAPTER 02'
+ $('story').textContent='中央通道　·　压力交换站'
+ tell('第二章　/　中央通道　　广播里响起了你自己的声音。')
+ sound(60,2,.3);scene.updateMatrixWorld()
+}
+
+let locked=false,active=false,on=false,opened=0,drag='',keys={},audio,angle=0,pin='',end=false,notice='',until=0,seen=false
 const ray=new T.Raycaster(),center=new T.Vector2()
 function sound(f=90,d=.25,v=.1){
  if(!audio)return
@@ -356,20 +525,74 @@ function tell(s){notice=s;until=performance.now()+2900}
 function play(){
  if(end){location.reload();return}
  if(!audio){audio=new AudioContext();setInterval(()=>{if(active){sound(54,.25,.19);setTimeout(()=>sound(47,.24),180);if(on)setTimeout(()=>sound(66,.25),650)}},1450)}
- audio.resume();$('menu').hidden=$('inspect').hidden=$('pad').hidden=true
+ audio.resume();$('info').hidden=$('menu').hidden=$('inspect').hidden=$('pad').hidden=true
  active=true;keys={};r.domElement.requestPointerLock()?.catch(()=>tell('按住右键环顾四周'))
 }
-$('start').onclick=$('back').onclick=play
-function stop(id){active=false;drag='';keys={};document.exitPointerLock();$(id).hidden=false;$('start').textContent='继续探索'}
-document.onpointerlockchange=()=>{if(!document.pointerLockElement&&active)stop('menu')}
+$('dismiss').onclick=$('start').onclick=$('back').onclick=play
+function stop(id){locked=false;active=false;drag='';keys={};document.exitPointerLock();$(id).hidden=false;$('start').textContent='继续探索'}
+document.onpointerlockchange=()=>{if(!document.pointerLockElement&&active&&locked)stop('menu');locked=!!document.pointerLockElement}
 onblur=()=>{if(active)stop('menu')}
 oncontextmenu=e=>e.preventDefault()
-function objective(){return !on?'启动左侧橙色电闸':!seen?'拉开中央抽屉，检查身份腕带':'使用右侧隔离门的键盘'}
+const transmissions=['B','C','A','B']
+function showInfo(title,lines,buttons=[]){
+ stop('info');$('heading').textContent=title;$('lines').textContent=lines;$('choices').replaceChildren()
+ for(let [name,fn] of buttons){let b=document.createElement('button');b.textContent=name;b.onclick=fn;$('choices').append(b)}
+}
+function finish(){
+ end=true;$('info').hidden=true;$('menu').hidden=false;$('start').textContent='重新体验'
+ document.querySelector('h1').textContent='第二个心跳'
+ $('story').innerHTML='接收时间　04:17　 /　 发送时间　04:24<br>「林深，别进生活区。我就在七分钟后的你身边。」<br><br>第二章结束　 /　 信号来源　船员生活区'
+ sound(48,3,.38)
+}
+function relay(){
+ if(!balanced)return tell('压差超限。请先同步三路仪表。')
+ if(!foundLog)return tell('缺少原始录音。请读取入口旁的值班日志。')
+ let btns=routes.map((letter,i)=>[letter,()=>{
+ sound([320,440,590][i]);selected.push(letter)
+ if(selected.length===4){
+ if(selected.join('')===transmissions.slice().reverse().join(''))return finish()
+ selected=[];relay();$('lines').textContent='回声不匹配。原始录音存放在值班日志中。';return
+ }
+ relay()
+ }])
+ showInfo('回声校验','按接收顺序的逆序，依次发送四段信号。\n\n'+selected.concat(Array(4-selected.length).fill('＿')).join('　'),[...btns,['清除',()=>{selected=[];relay()}]])
+}
+function interact(a){
+ if(!a)return
+ if(a==='monitor'){showInfo('07　/　床头监护仪','心率　ECG　　 '+pulse+' 次 / 分\n血氧　SpO₂　　98 %\n呼吸　RESP　　'+resp+' 次 / 分\n\n信号来源　林深　·　当前快照');return}
+ if(a==='screen'){showInfo('07　/　生命监测',on?'登记人数　01　　心跳信号　02\n\n应急验证须知\n读取腕带背面的指标顺序，依次拼接床头监护仪的两组两位数。\n请忽略未经登记的第二路信号。':'备用电源已耗尽。主闸仍处于断开状态。');return}
+ if(a==='log'){
+ foundLog=true
+ const playback=()=>transmissions.forEach((v,i)=>setTimeout(()=>{if(!$('info').hidden)sound([320,440,590][routes.indexOf(v)],.4)},i*530))
+ showInfo('04:17　/　值班日志','「我明明听见自己在敲门。可那扇门背后只有水。」\n\n接收记录，按时间从早到晚\n'+transmissions.join('　→　')+'\n\n出口的回声校验需反向发送。',[['重播信号',playback]]);playback();return
+ }
+ if(a==='plan'){foundPlan=true;showInfo('02　/　旁通回路','目标读数　　A  4　　 B  1　　 C  1\n\n每转一格，本表与下一块表同时加一。\nA 带动 B，B 带动 C，C 带动 A。\n读数从 4 回到 0。中间阀下方可复位。');return}
+ if(a==='exit')return relay()
+ if(a==='reset'){if(!balanced){values.splice(0,3,1,3,2);spins.fill(0);gauges.forEach((_,i)=>updateDial(i));tell('已复位　/　1　3　2')}return}
+ if(a[0]==='v')return advance(+a[1])
+ if(a==='power'||a==='drawer'&&on)drag=a
+ if(a==='band'){if(!seen)hintLevel=0;seen=true;stop('inspect');sound(440)}
+ if(a==='door'){
+ if(unlocked)return exchange()
+ if(!on)tell('请先恢复电力')
+ else if(!seen)tell('未读取有效身份。请检查医疗台的腕带。')
+ else stop('pad')
+ }
+}
+function objective(){
+ if(second)return balanced?'追查第二路心跳的来源':foundPlan?'同步三路压力指示表':'解除中央通道的压力锁'
+ return unlocked?'走近隔离门进入中央通道':on?'查明身份，解除隔离':'恢复医疗舱供电'
+}
+function hint(){
+ let hints=second?(balanced?['回到入口，检查橙色值班日志。','绕过阀台，到通道尽头的圆形门，将记录倒序输入。','依次发送 B、A、C、B。']:['入口两侧各有一块可读取的屏幕。','目标为 4、1、1，每个阀同时改变两块表，4 再加 1 就回到 0。','先复位，再转 A 一次、B 两次、C 两次。']):(!on?['沿病床左边寻找橙色电闸。','对准橙色横杆，按住左键向上拖。']:!seen?['检查观察窗下的中央医疗台。','按住发光的拉手向下拖，低头查看抽屉。']:['翻到腕带背面，查看验证顺序。','读床头监护仪，将呼吸和心率各两位拼起来。','这一局的通行码为 '+pass])
+ tell(unlocked&&!second?'走到隔离门前，或点击门进入。':hints[Math.min(hintLevel++,hints.length-1)])
+}
 onkeydown=e=>{
  if(!active){if(e.code==='Escape'&&$('menu').hidden)play();return}
  keys[e.code]=true
  if(e.code==='KeyF'&&!e.repeat)torch.intensity=torch.intensity?0:19
- if(e.code==='KeyH')tell(!on?'靠近 01，按住橙色横杆向上拖动':!seen?'靠近 02，向下拖动蓝色拉手，再低头查看':'腕带背面有四位通行码，点击 03 门上的屏幕')
+ if(e.code==='KeyH'&&!e.repeat)hint()
+ if(e.code==='KeyG'&&!e.repeat){high=!high;tell(high?'环境遮蔽和体积光已开启':'性能模式已开启')}
  if(e.code==='Escape'&&!document.pointerLockElement)stop('menu')
 }
 onkeyup=e=>keys[e.code]=false
@@ -380,6 +603,13 @@ function aim(){
  ray.far=hit.distance-.001
  if(ray.intersectObjects(occluders,false).length)return
  let m=hit.object
+ if(second){
+ const id=controls.get(m)
+ 
+ if(id)return [id,'左键 · '+({plan:'查看回路图',log:'读取值班日志',exit:'回声校验',reset:'复位仪表'}[id]||'转动 '+routes[+id[1]]+' 阀')]
+ return
+ }
+ if(m===bedside)return ['monitor','左键 · 读取床头监护仪']
  if(m===lever&&!on)return ['power','按住左键 ↑ 推上电闸']
  if(m===strap&&opened>.49)return ['band','左键 · 检查身份腕带']
  if(m.parent===drawer)return ['drawer',on?'按住左键 ↕ 拉动抽屉':'电子锁断电']
@@ -388,11 +618,7 @@ function aim(){
 }
 r.domElement.onmousedown=e=>{
  if(!active||e.button)return
- let a=aim()?.[0]
- if(a==='power'||a==='drawer'&&on)drag=a
- if(a==='band'){seen=true;stop('inspect');sound(440)}
- if(a==='screen')tell(on?'登记 1 人　/　检测到 2 个心跳信号':'备用电源已耗尽')
- if(a==='door'){if(!on)tell('请先恢复电力');else stop('pad')}
+ interact(aim()?.[0])
 }
 onmouseup=()=>{drag='';if(!on)lever.position.y=1.2}
 onmousemove=e=>{
@@ -401,7 +627,7 @@ onmousemove=e=>{
  if(drag==='power'){
  lever.position.y=T.MathUtils.clamp(lever.position.y-e.movementY*.005,1.2,1.63)
  if(lever.position.y>=1.6){
- on=true;drag='';sound(72,1.7,.32);scene.remove(screen);screen=label(0,1.52,-3.8,1.63,.72,['REGISTERED  01','PULSE       02']);tell('广播　/　登记一人。检测到两个心跳。')
+ on=true;hintLevel=0;drag='';sound(72,1.7,.32);scene.remove(screen);screen=label(0,1.52,-3.8,1.63,.72,['REGISTERED  01','PULSE       02']);tell('广播　/　登记一人。检测到两个心跳。')
  }
  }else if(drag==='drawer'){
  let old=opened;opened=T.MathUtils.clamp(opened+e.movementY*.006,0,.84)
@@ -418,11 +644,9 @@ for(let n of [...'123456789','退出','0','删除']){
  sound(440,.1);$('error').textContent=''
  if(n==='退出'){play();return}
  pin=n==='删除'?pin.slice(0,-1):pin+n
- if(pin==='0617'){
- end=true;$('pad').hidden=true;$('menu').hidden=false;$('start').textContent='重新体验';document.querySelector('h1').textContent='第二个心跳'
- $('story').innerHTML='身份验证通过。林深，欢迎回来。<br>门外传来你自己的声音。<br>「别开门。我已经在外面等了七年。」<br><br>序章结束　 /　 01'
- sound(48,3,.38)
- }else if(pin.length===4){pin='';$('error').textContent='代码错误，请翻看腕带背面'}
+ if(pin===pass){
+ unlocked=true;pin='';sound(110,1.4);panel.material.color.set(0x65ffb4);play();tell('隔离解除　/　向前走入中央通道')
+ }else if(pin.length===4){pin='';$('error').textContent='验证失败。检查读数与排列顺序。'}
  $('code').textContent=pin.padEnd(4,'_').split('').join(' ')
  }
 }
@@ -434,14 +658,18 @@ function frame(t){
  if(on)power.intensity=Math.min(17,power.intensity+dt*27)
  if(active){
  const p=cam.position,a=cam.rotation.y,x=(+!!keys.KeyD)-(+!!keys.KeyA),z=(+!!keys.KeyS)-(+!!keys.KeyW),speed=dt*2.6/Math.max(1,Math.hypot(x,z))
- function ok(X,Z){return Math.abs(X)<4.38&&Z<4.55&&Z> -4.38&&!(Math.abs(X)<1.23&&Z< -2.89+opened)&&!walls.some(([i,j,w,d])=>Math.abs(X-i)<w&&Math.abs(Z-j)<d)}
+ if(second)wheels.forEach((w,i)=>w.rotation.z+=(spins[i]-w.rotation.z)*Math.min(1,dt*10))
+ function ok(X,Z){
+ if(second)return Math.abs(X)<2.22&&Math.abs(Z)<6.02&&!(Math.abs(X)>1.93&&Math.abs(Z-1.09)<1.32)&&!(Math.abs(X)<1.75&&Z>-2.5&&Z<-.6)
+ return Math.abs(X)<4.38&&Z<4.55&&Z> -4.38&&!(Math.abs(X)<1.23&&Z< -2.89+opened)&&!walls.some(([i,j,w,d])=>Math.abs(X-i)<w&&Math.abs(Z-j)<d)}
  let X=p.x+(Math.cos(a)*x+Math.sin(a)*z)*speed,Z=p.z+(Math.cos(a)*z-Math.sin(a)*x)*speed
  if(ok(X,p.z))p.x=X;if(ok(p.x,Z))p.z=Z
  if(drag==='drawer')p.z=Math.max(p.z,-2.88+opened)
  p.y=1.62+(x||z?.022*Math.sin(t*.012):0)
+ if(unlocked&&!second&&p.x>3.48&&p.z< -3.04)exchange()
  scene.updateMatrixWorld()
  $('tip').textContent=t<until?notice:aim()?.[1]||'';$('goal').textContent=objective()
  }
- r.render(scene,cam);requestAnimationFrame(frame)
+ draw(t,second,high);requestAnimationFrame(frame)
 }
 requestAnimationFrame(frame)
