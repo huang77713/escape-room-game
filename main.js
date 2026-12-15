@@ -539,15 +539,33 @@ function sound(f=90,d=.25,v=.1){
  let o=audio.createOscillator(),g=audio.createGain();o.frequency.value=f;o.connect(g);g.connect(audio.destination);g.gain.value=v;g.gain.exponentialRampToValueAtTime(.0001,audio.currentTime+d);o.start();o.stop(audio.currentTime+d)
 }
 function tell(s){notice=s;until=performance.now()+2900}
+const pointer=new T.Vector2()
+let ignoreUntil=0,turning=false,holding=false,travel=0,destination=null,classic=false
+function updateMode(){
+ $('dot').hidden=!classic
+ $('mode').textContent=classic?'自由环顾 · Tab 切换':'按住右键环顾 · Tab 切换'
+}
+function track(e){
+ if(!classic)pointer.set(2*e.clientX/innerWidth-1,1-2*e.clientY/innerHeight)
+}
+function toggleMode(){
+ if(holding||turning)return
+ if(document.pointerLockElement){locked=false;document.exitPointerLock();classic=false;updateMode()}
+ else r.domElement.requestPointerLock()?.catch(()=>tell('浏览器未允许锁定光标，请按住右键环顾'))
+}
 function play(){
  if(end){location.reload();return}
  if(!audio){audio=new AudioContext();setInterval(()=>{if(active){sound(54,.25,.19);setTimeout(()=>sound(47,.24),180);if(on)setTimeout(()=>sound(66,.25),650)}},1450)}
  audio.resume();$('info').hidden=$('menu').hidden=$('inspect').hidden=$('pad').hidden=true
- active=true;keys={};r.domElement.requestPointerLock()?.catch(()=>tell('按住右键环顾四周'))
+ active=true;keys={};classic=false;turning=holding=false;updateMode()
 }
 $('dismiss').onclick=$('start').onclick=$('back').onclick=play
-function stop(id){locked=false;active=false;drag='';keys={};document.exitPointerLock();$(id).hidden=false;$('start').textContent='继续探索'}
-document.onpointerlockchange=()=>{if(!document.pointerLockElement&&active&&locked)stop('menu');locked=!!document.pointerLockElement}
+function stop(id){holding=turning=classic=false;locked=false;active=false;drag='';keys={};document.exitPointerLock();$(id).hidden=false;$('start').textContent='继续探索'}
+document.onpointerlockchange=()=>{
+ if(!document.pointerLockElement&&active&&locked)stop('menu')
+ classic=locked=!!document.pointerLockElement;if(classic)ignoreUntil=performance.now()+120
+ updateMode()
+}
 onblur=()=>{if(active)stop('menu')}
 oncontextmenu=e=>e.preventDefault()
 const transmissions=['B','C','A','B']
@@ -606,6 +624,7 @@ function hint(){
 }
 onkeydown=e=>{
  if(!active){if(e.code==='Escape'&&$('menu').hidden)play();return}
+ if(e.code==='Tab'){e.preventDefault();if(!e.repeat)toggleMode();return}
  keys[e.code]=true
  if(e.code==='KeyF'&&!e.repeat)torch.intensity=torch.intensity?0:7.5
  if(e.code==='KeyH'&&!e.repeat)hint()
@@ -614,7 +633,7 @@ onkeydown=e=>{
 }
 onkeyup=e=>keys[e.code]=false
 function aim(){
- ray.far=3.15;ray.setFromCamera(center,cam)
+ ray.far=3.15;ray.setFromCamera(classic?center:pointer,cam)
  let hit=ray.intersectObjects(scene.children,true).find(h=>h.object.isMesh)
  if(!hit||hit.distance>3.15)return
  ray.far=hit.distance-.001
@@ -629,29 +648,47 @@ function aim(){
  if(m===bedside)return ['monitor','左键 · 读取床头监护仪']
  if(m===lever&&!on)return ['power','按住左键 ↑ 推上电闸']
  if(m===strap&&opened>.49)return ['band','左键 · 检查身份腕带']
- if(m.parent===drawer)return ['drawer',on?'按住左键 ↕ 拉动抽屉':'电子锁断电']
+ if(m.parent===drawer)return ['drawer',on?'单击开合 · 按住上下拖动':'电子锁断电']
  if(m===screen)return ['screen','左键 · 查看生命监测']
  if(m===panel||m===door)return ['door','左键 · 隔离门']
 }
 r.domElement.onmousedown=e=>{
- if(!active||e.button)return
- interact(aim()?.[0])
+ if(!active||holding)return
+ if(e.button===2){turning=true;return}
+ if(e.button!==0||turning)return
+ track(e);cam.updateMatrixWorld()
+ const target=aim()?.[0]
+ holding=true;travel=0
+ if(target==='drawer')destination=null
+ interact(target)
 }
-onmouseup=()=>{drag='';if(!on)lever.position.y=1.2}
+onmouseup=e=>{
+ if(e.button===2){turning=false;return}
+ if(e.button)return
+ if(drag==='drawer'&&travel<5)destination=opened<.42?.84:0
+ holding=false;drag='';if(!on)lever.position.y=1.2
+}
+function setDrawer(value){
+ const old=opened
+ opened=T.MathUtils.clamp(value,0,.84)
+ if(old!==opened&&(!opened||opened===.84))sound()
+ drawer.position.z=-3.23+opened;key.shadow.needsUpdate=true
+}
 onmousemove=e=>{
  if(!$('inspect').hidden&&e.buttons===1){angle+=e.movementX*.8;$('band').style.transform='rotateY('+angle+'deg)'}
  if(!active)return
+ track(e)
  if(drag==='power'){
  lever.position.y=T.MathUtils.clamp(lever.position.y-e.movementY*.005,1.2,1.63)
  if(lever.position.y>=1.6){
  on=true;hintLevel=0;drag='';sound(72,1.7,.32);scene.remove(screen);screen=label(0,1.52,-3.8,1.63,.72,['REGISTERED  01','PULSE       02']);tell('广播　/　登记一人。检测到两个心跳。')
  }
  }else if(drag==='drawer'){
- let old=opened;opened=T.MathUtils.clamp(opened+e.movementY*.006,0,.84)
- if(old!==opened&&(!opened||opened===.84))sound()
- drawer.position.z=-3.23+opened;key.shadow.needsUpdate=true
- }else if(document.pointerLockElement||e.buttons===2){
- cam.rotation.y-=e.movementX*.00002*prefs.sense;cam.rotation.x=T.MathUtils.clamp(cam.rotation.x-e.movementY*.00002*prefs.sense,-1.48,1.48)
+ travel+=Math.abs(e.movementY)
+ if(travel>=5)setDrawer(opened+e.movementY*.007)
+ }else if(!holding&&(classic||(turning&&(e.buttons&2)))){
+ if(classic&&performance.now()<ignoreUntil)return
+ cam.rotation.y-=T.MathUtils.clamp(e.movementX,-100,100)*.00002*prefs.sense;cam.rotation.x=T.MathUtils.clamp(cam.rotation.x-T.MathUtils.clamp(e.movementY,-100,100)*.00002*prefs.sense,-1.48,1.48)
  }
 }
 $('band').ondblclick=()=>{angle=Math.round(angle/180)*180+180;$('band').style.transform='rotateY('+angle+'deg)'}
@@ -674,18 +711,24 @@ function frame(t){
  ocean.material.uniforms.time.value=t*.001
  if(on)power.intensity=Math.min(17,power.intensity+dt*27)
  if(active){
- const p=cam.position,a=cam.rotation.y,x=(+!!keys.KeyD)-(+!!keys.KeyA),z=(+!!keys.KeyS)-(+!!keys.KeyW),speed=dt*2.6*prefs.pace/100/Math.max(1,Math.hypot(x,z))
+ const p=cam.position,a=cam.rotation.y,x=(+!!keys.KeyD)-(+!!keys.KeyA),z=(+!!keys.KeyS)-(+!!keys.KeyW),speed=(holding?0:dt)*2.6*prefs.pace/100/Math.max(1,Math.hypot(x,z))
  if(second)wheels.forEach((w,i)=>w.rotation.z+=(spins[i]-w.rotation.z)*Math.min(1,dt*10))
  function ok(X,Z){
  if(second)return Math.abs(X)<2.22&&Math.abs(Z)<6.02&&!(Math.abs(X)>1.93&&Math.abs(Z-1.09)<1.32)&&!(Math.abs(X)<1.75&&Z>-2.5&&Z<-.6)
- return Math.abs(X)<4.38&&Z<4.55&&Z> -4.38&&!(Math.abs(X)<1.23&&Z< -2.89+opened)&&!walls.some(([i,j,w,d])=>Math.abs(X-i)<w&&Math.abs(Z-j)<d)}
+ return Math.abs(X)<4.38&&Z<4.55&&Z> -4.38&&!(Math.abs(X)<1.23&&Z< -2.04)&&!walls.some(([i,j,w,d])=>Math.abs(X-i)<w&&Math.abs(Z-j)<d)}
  let X=p.x+(Math.cos(a)*x+Math.sin(a)*z)*speed,Z=p.z+(Math.cos(a)*z-Math.sin(a)*x)*speed
  if(ok(X,p.z))p.x=X;if(ok(p.x,Z))p.z=Z
- if(drag==='drawer')p.z=Math.max(p.z,-2.88+opened)
+ if(destination!==null){
+ const d=destination-opened
+ if(Math.abs(d)<dt*2.4){setDrawer(destination);destination=null}
+ else setDrawer(opened+Math.sign(d)*dt*2.4)
+ }
  p.y=1.62
  if(unlocked&&!second&&p.x>3.48&&p.z< -3.04)exchange()
  scene.updateMatrixWorld()
- $('tip').textContent=t<until?notice:aim()?.[1]||'';$('goal').textContent=objective()
+ const hover=turning||drag?null:aim()
+ r.domElement.style.cursor=turning?'grabbing':drag?'ns-resize':hover?'pointer':'default'
+ $('tip').textContent=t<until?notice:hover?.[1]||'';$('goal').textContent=objective()
  }
  draw(t,second,high);if(active)showGear(torch.intensity>0,cam.aspect);requestAnimationFrame(frame)
 }
